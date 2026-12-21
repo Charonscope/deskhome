@@ -142,16 +142,57 @@ export function pushChannel(webhookId) {
     return { type: "mobile_app/push_notification_channel", webhook_id: webhookId, support_confirm: false }
 }
 
-// A message from the notification channel as { title, text }, or null if there is nothing to
-// show. The Companion apps understand some special messages (clear_notification,
+// A message from the notification channel as { title, text, image }, or null if there is
+// nothing to show. The Companion apps understand some special messages (clear_notification,
 // request_location_update, command_…); they mean nothing on a PC and are left out.
-// "TTS" (speak a text on the phone) shows that text instead.
+// "TTS" (speak a text on the phone) shows that text instead. `image` is the picture as the
+// phone apps take it: data.image (Android) or data.attachment.url (iOS); "" if there is none.
 export function notification(event, fallbackTitle) {
     let text = String(event?.message ?? "").trim()
     if (text === "TTS") text = String(event?.data?.tts_text ?? "").trim()
     if (!text || /^(clear_notification|remove_channel|request_location_update|command_\w+)$/.test(text)) return null
     const title = String(event?.title ?? "").trim()
-    return { title: title || fallbackTitle || "Home Assistant", text }
+    const data = event?.data || {}
+    const attachment = data.attachment && typeof data.attachment === "object" ? data.attachment : {}
+    const attachmentIsImage = !attachment["content-type"] || /^(image\/)?(jpe?g|png|gif|webp)$/i.test(attachment["content-type"])
+    const image = typeof data.image === "string" ? data.image.trim()
+        : typeof attachment.url === "string" && attachmentIsImage ? attachment.url.trim() : ""
+    return { title: title || fallbackTitle || "Home Assistant", text, image }
+}
+
+// Where to fetch a notification picture from. A path on Home Assistant ("/api/camera_proxy/…",
+// "/media/local/…" or the full URL of the same Home Assistant) needs a signed link:
+// { path }. Another web address is fetched as it is: { url }. Anything else: null.
+export function imageSource(image, baseUrl) {
+    const s = String(image || "").trim()
+    if (!s) return null
+    const base = String(baseUrl || "").replace(/\/+$/, "")
+    if (base && s.startsWith(base + "/")) return { path: s.slice(base.length) }
+    if (s.startsWith("/") && !s.startsWith("//")) return { path: s }
+    if (/^https?:\/\/[^\s']+$/i.test(s)) return { url: s }
+    return null
+}
+
+// WebSocket command that signs a Home Assistant path, so it can be fetched without the token
+// (valid for one minute)
+export function signPath(path) {
+    return { type: "auth/sign_path", path, expires: 60 }
+}
+
+// Shell command that downloads a picture into DeskHome's cache folder and prints its path
+// (nothing if it failed or is not a picture). Keeps the 20 newest pictures.
+export function downloadCommand(url, name) {
+    const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'"
+    return [
+        'd="${XDG_CACHE_HOME:-$HOME/.cache}/deskhome/notifications"',
+        'mkdir -p "$d"',
+        `f="$d/"${q(name)}`,
+        `t=$(curl -sfL --max-time 15 --max-filesize 20971520 -o "$f" -w '%{content_type}' ${q(url)}) || t=""`,
+        'case "$t" in image/png*) e=png;; image/jpeg*|image/jpg*) e=jpg;; image/gif*) e=gif;; image/webp*) e=webp;; *) e="";; esac',
+        'if [ -n "$e" ] && [ -s "$f" ]; then mv -f "$f" "$f.$e"; echo "$f.$e"; else rm -f "$f"; fi',
+        'ls -1t "$d" | tail -n +21 | while read -r x; do rm -f "$d/$x"; done',
+        'true'
+    ].join("; ")
 }
 
 // Webhook message that creates (or updates the definition of) one sensor

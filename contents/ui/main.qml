@@ -243,7 +243,7 @@ PlasmoidItem {
         configuration: plasmoid.configuration
         lang: root.lang
         version: plasmoid.metaData.version
-        notify: (title, text) => notifications.createNotification(text, title)
+        notify: (title, text, urls) => notifications.createNotification(text, title, urls)
     }
 
     // Changes from the tiles' right-click menu go straight into the tile list

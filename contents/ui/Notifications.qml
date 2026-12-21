@@ -16,7 +16,10 @@ BaseObject {
         }
     }
 
-    function createNotification(text, title) {
-        notificationComponent.createObject(root, title ? { text, title } : { text })?.sendEvent()
+    // `urls`: files to show with the notification (Plasma shows a picture as a preview)
+    function createNotification(text, title, urls) {
+        const props = title ? { text, title } : { text }
+        if (urls?.length) props.urls = urls
+        notificationComponent.createObject(root, props)?.sendEvent()
     }
 }

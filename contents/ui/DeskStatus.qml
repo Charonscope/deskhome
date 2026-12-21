@@ -15,7 +15,7 @@ QtObject {
     property var configuration           // plasmoid.configuration (device id, webhook and status are kept there)
     property string lang: "en"
     property string version: ""
-    property var notify                  // (title, text) => shows a desktop notification
+    property var notify                  // (title, text, urls) => shows a desktop notification
 
     readonly property bool notifyWanted: reporting && !!configuration?.deskStatusNotify
 
@@ -228,10 +228,23 @@ QtObject {
             _closeChannel = null
         }
         if (!notifyWanted || !pushRegistered() || !webhookId() || !client?.ready) return
-        _closeChannel = client.subscribeMessage(DS.pushChannel(webhookId()), event => {
-            const n = DS.notification(event, "Home Assistant")
-            if (n && desk.notify) desk.notify(n.title, n.text)
-        }) || null
+        _closeChannel = client.subscribeMessage(DS.pushChannel(webhookId()), event => desk.showNotification(event)) || null
+    }
+
+    // Shows a message; with a picture it is fetched first (a failed picture still shows the text)
+    function showNotification(event) {
+        const n = DS.notification(event, "Home Assistant")
+        if (!n || !notify) return
+        const source = DS.imageSource(n.image, client?.baseUrl)
+        if (!source) return notify(n.title, n.text, [])
+        const show = path => notify(n.title, n.text, path ? ["file://" + path] : [])
+        const fetch = url => _exec.run(DS.downloadCommand(url, `n-${Date.now()}-${++_counter}`), out => show(out.trim()))
+        if (source.url) return fetch(source.url)
+        client.commandAsync(DS.signPath(source.path))
+            .then(r => fetch(client.baseUrl.replace(/\/+$/, "") + r.path), e => {
+                console.warn("DeskHome Desk Status: picture not signed", source.path, JSON.stringify(e))
+                show("")
+            })
     }
 
     // 410 = the mobile app entry was deleted in Home Assistant: register again next time
