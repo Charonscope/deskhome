@@ -239,12 +239,14 @@ PlasmoidItem {
 
     // Desk Status (beta): reports this computer to Home Assistant, runs the quick rules
     DeskStatus {
+        id: deskStatus
         client: root.ha
         configuration: plasmoid.configuration
         lang: root.lang
         version: plasmoid.metaData.version
         notify: (title, text, urls) => notifications.createNotification(text, title, urls)
     }
+    readonly property alias deskStatus: deskStatus
 
     // Changes from the tiles' right-click menu go straight into the tile list
     function tileConfigs() {

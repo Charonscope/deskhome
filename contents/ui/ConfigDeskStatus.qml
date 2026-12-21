@@ -21,6 +21,7 @@ KCM.SimpleKCM {
     property string cfg_deskStatusSensors
     property string cfg_deskStatusRules
     property alias cfg_deskStatusNotify: notifyBox.checked
+    property alias cfg_deskStatusInboxTile: inboxBox.checked
 
     signal configurationChanged
     function tr(key, ...args) { return I18n.tr(plasmoid.configuration.language, key, ...args) }
@@ -175,6 +176,15 @@ KCM.SimpleKCM {
             wrapMode: Text.WrapAnywhere
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 30
+        }
+
+        HelpRow {
+            help: tr("desk.inboxTileHelp")
+            enabled: enabledBox.checked && notifyBox.checked
+            CheckBox {
+                id: inboxBox
+                text: tr("desk.inboxTile")
+            }
         }
 
         Label {

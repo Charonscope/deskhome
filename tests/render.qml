@@ -123,6 +123,11 @@ ApplicationWindow {
             { kind: "stuck", name: "Kitchen motion", device_id: "", entity_ids: ["binary_sensor.kitchen_motion"], since: now - 2 * 86400000 }
         ] })
         function ignoreProblem() {}
+        // two received notifications (Desk Status), one unread
+        property var deskStatus: ({ inboxShown: true, unread: 1, inbox: [
+            { time: now - 5 * 60000, title: "Washer", text: "The laundry is done.", image: "", read: false },
+            { time: now - 2 * 3600000, title: "Door", text: "Somebody rang the bell.", image: "", read: true }
+        ], markRead() {}, clearInbox() {} })
         property var haMessages: ({ showCounts: true, total: 4, notificationCount: 1, repairCount: 2, updateCount: 1 })
         property var batteries: ({ enabled: true, total: 12, threshold: 20, low: [
             { entity_id: "sensor.hall_battery", name: "Hall sensor battery", level: 8 },
@@ -206,7 +211,7 @@ ApplicationWindow {
     readonly property var valueTexts: ["12.4 °C", "23.7 °C", "45%", "1000 rpm"]
     readonly property var expectedTexts: ["12.4 °C", "Outside", "Outside humidity", "Desk climate", "45%", "Home battery", "41%", "Fan speed", "1000 rpm", "Heating", "Lights", "Weak batteries", "Hall sensor battery", "8 %", "Front door battery", "Radiator battery", "low", "Living room", "heating", "Desk lamp", "Kitchen", "Hallway motion", "unavailable · 5 min ago", "Late tile", "1 more check OK",
         "Garden door", "Closed", "Porch",
-        "Problems", "Hue motion sensor", "unavailable · 3 h ago", "Kitchen motion", "stuck on “on” · 2 d ago", "Notifications: 1", "Repairs: 2", "Updates: 1", "Price gauge", "0.31 €", "Bath gauge",
+        "Problems", "Hue motion sensor", "unavailable · 3 h ago", "Kitchen motion", "stuck on “on” · 2 d ago", "Notifications · 1 new", "Washer", "The laundry is done.", "Somebody rang the bell.", "Notifications: 1", "Repairs: 2", "Updates: 1", "Price gauge", "0.31 €", "Bath gauge",
         // numbers in the system locale, as the tiles show them
         Number(20.5).toLocaleString(Qt.locale(), "f", 1) + "°", "Target " + Number(22).toLocaleString(Qt.locale(), "f", 1) + "°"]
 

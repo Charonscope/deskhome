@@ -195,6 +195,38 @@ export function downloadCommand(url, name) {
     ].join("; ")
 }
 
+// ---- received notifications ("Recent notifications" tile) ----------------------------------
+// Kept in the configuration as a JSON list, newest first: { time, title, text, image, read }
+
+export const INBOX_SIZE = 10
+
+export function parseInbox(json) {
+    let list
+    try { list = JSON.parse(json || "[]") } catch (e) { return [] }
+    if (!Array.isArray(list)) return []
+    return list.filter(n => n && typeof n === "object" && n.text).slice(0, INBOX_SIZE).map(n => ({
+        time: Number(n.time) || 0,
+        title: String(n.title || ""),
+        text: String(n.text),
+        image: String(n.image || ""),
+        read: !!n.read
+    }))
+}
+
+// The list with a new message in front (the oldest drop out)
+export function addToInbox(list, { title, text, image }, time) {
+    return [{ time, title: title || "", text, image: image || "", read: false }].concat(list || []).slice(0, INBOX_SIZE)
+}
+
+// The list with one message (index) or all of them (index < 0) marked as read
+export function markRead(list, index) {
+    return (list || []).map((n, i) => index < 0 || i === index ? Object.assign({}, n, { read: true }) : n)
+}
+
+export function unreadCount(list) {
+    return (list || []).filter(n => !n.read).length
+}
+
 // Webhook message that creates (or updates the definition of) one sensor
 export function registerSensor(def, name, state) {
     const data = {

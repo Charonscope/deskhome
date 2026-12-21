@@ -190,6 +190,12 @@
     <entry name="deskStatusNotify" type="bool">
       <default>false</default>
     </entry>
+    <entry name="deskStatusInboxTile" type="bool">
+      <default>true</default>
+    </entry>
+    <entry name="deskStatusInbox" type="string">
+      <default>[]</default>
+    </entry>
     <entry name="deskStatusDeviceId" type="string"></entry>
     <entry name="deskStatusWebhook" type="string"></entry>
     <entry name="deskStatusInfo" type="string"></entry>

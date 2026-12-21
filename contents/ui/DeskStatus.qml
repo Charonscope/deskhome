@@ -19,6 +19,14 @@ QtObject {
 
     readonly property bool notifyWanted: reporting && !!configuration?.deskStatusNotify
 
+    // Received notifications for the "Recent notifications" tile (newest first)
+    readonly property var inbox: DS.parseInbox(configuration?.deskStatusInbox)
+    readonly property bool inboxShown: notifyWanted && configuration?.deskStatusInboxTile !== false && inbox.length > 0
+    readonly property int unread: DS.unreadCount(inbox)
+    function saveInbox(list) { configuration.deskStatusInbox = JSON.stringify(list) }
+    function markRead(index) { saveInbox(DS.markRead(inbox, index)) }
+    function clearInbox() { saveInbox([]) }
+
     readonly property bool reporting: !!configuration?.deskStatusEnabled
     readonly property var sensorKeys: (configuration?.deskStatusSensors || "").split(",").filter(k => DS.SENSORS.some(s => s.key === k))
     readonly property var rules: DS.parseRules(configuration?.deskStatusRules)
@@ -236,8 +244,11 @@ QtObject {
         const n = DS.notification(event, "Home Assistant")
         if (!n || !notify) return
         const source = DS.imageSource(n.image, client?.baseUrl)
-        if (!source) return notify(n.title, n.text, [])
-        const show = path => notify(n.title, n.text, path ? ["file://" + path] : [])
+        const show = path => {
+            saveInbox(DS.addToInbox(inbox, { title: n.title, text: n.text, image: path }, Date.now()))
+            notify(n.title, n.text, path ? ["file://" + path] : [])
+        }
+        if (!source) return show("")
         const fetch = url => _exec.run(DS.downloadCommand(url, `n-${Date.now()}-${++_counter}`), out => show(out.trim()))
         if (source.url) return fetch(source.url)
         client.commandAsync(DS.signPath(source.path))

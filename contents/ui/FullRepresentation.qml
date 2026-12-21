@@ -126,6 +126,12 @@ PlasmaExtras.Representation {
                 readonly property var problemRows: problemsExpanded ? problemList : problemList.slice(0, problemRowsShown)
                 readonly property int problemsHidden: problemList.length - problemRows.length
                 readonly property bool problemsOk: !!root.problems?.enabled && !!root.problems?.checked && !problemList.length
+                // received Home Assistant notifications (Desk Status), newest first
+                readonly property var inboxList: root.deskStatus?.inboxShown ? root.deskStatus.inbox : []
+                readonly property int inboxRowsShown: 5
+                property bool inboxExpanded: false
+                readonly property var inboxRows: inboxExpanded ? inboxList : inboxList.slice(0, inboxRowsShown)
+                property var inboxPosition: ({ x: 0, y: 0, width: 0, height: 0 })
                 // Home Assistant's notifications, repairs and updates (HaMessages)
                 readonly property bool showHaMessages: !!root.haMessages?.showCounts && root.haMessages.total > 0
                 readonly property int okCount: hiddenOkCount + (batteriesOk ? 1 : 0) + (problemsOk ? 1 : 0)
@@ -204,6 +210,15 @@ PlasmaExtras.Representation {
                         const rows = problemRows.length + 1 + (problemList.length > problemRowsShown ? 1 : 0)
                         problemPosition = put(columns, Kirigami.Units.smallSpacing * 2 + batteryRowHeight * rows)
                     }
+                    if (inboxList.length) {
+                        if (column > 0) {
+                            y += rowHeight + spacing
+                            column = 0
+                            rowHeight = 0
+                        }
+                        const rows = inboxRows.length + 1 + (inboxList.length > inboxRowsShown ? 1 : 0)
+                        inboxPosition = put(columns, Kirigami.Units.smallSpacing * 2 + batteryRowHeight * rows)
+                    }
                     if (showHaMessages) haPosition = put(Math.min(4, columns), compactTileHeight)
                     if (okCount > 0) okPosition = put(Math.min(2, columns), compactTileHeight)
                     positions = result
@@ -228,6 +243,8 @@ PlasmaExtras.Representation {
                 onWeakBatteriesChanged: schedulePlace()
                 onProblemListChanged: schedulePlace()
                 onProblemsExpandedChanged: schedulePlace()
+                onInboxListChanged: schedulePlace()
+                onInboxExpandedChanged: schedulePlace()
                 onShowHaMessagesChanged: schedulePlace()
                 Component.onCompleted: {
                     recountHidden()
@@ -490,6 +507,163 @@ PlasmaExtras.Representation {
                             PlasmaComponents3.Label {
                                 anchors.fill: parent
                                 text: tileGrid.problemsExpanded ? root.tr("problems.less") : root.tr("problems.more", tileGrid.problemsHidden)
+                                font.pointSize: root.smallPt
+                                color: root.labelColor
+                                opacity: 0.8
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                }
+
+                // Recent notifications from Home Assistant (Desk Status). A click marks one as read
+                // (and opens its picture); the header marks all as read or empties the list.
+                Rectangle {
+                    visible: opacity > 0
+                    opacity: tileGrid.inboxList.length ? 1 : 0
+                    Behavior on opacity {
+                        enabled: root.animationDuration > 0
+                        NumberAnimation { duration: root.animationDuration }
+                    }
+                    x: tileGrid.inboxPosition.x
+                    y: tileGrid.inboxPosition.y
+                    width: tileGrid.inboxPosition.width
+                    height: tileGrid.inboxPosition.height
+                    radius: root.look.tileRadius
+                    color: "transparent"
+                    TileFrame {
+                        anchors.fill: parent
+                    }
+                    Column {
+                        layer.enabled: root.contentEffectOn
+                        layer.effect: root.contentEffect
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.smallSpacing
+                        RowLayout {
+                            width: parent.width
+                            height: tileGrid.batteryRowHeight
+                            spacing: Kirigami.Units.smallSpacing
+                            DynamicIcon {
+                                name: (root.deskStatus?.unread ?? 0) > 0 ? "mdi:bell-badge" : "mdi:bell"
+                                color: (root.deskStatus?.unread ?? 0) > 0 ? Kirigami.Theme.highlightColor : root.labelColor
+                                plate: root.iconPlate
+                                Layout.leftMargin: platePad
+                                Layout.rightMargin: platePad
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.small * root.labelGrow
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.small * root.labelGrow
+                            }
+                            PlasmaComponents3.Label {
+                                text: (root.deskStatus?.unread ?? 0) > 0
+                                    ? root.tr("inbox.titleUnread", root.deskStatus.unread) : root.tr("inbox.title")
+                                font.pointSize: root.smallPt
+                                font.weight: Font.DemiBold
+                                color: root.labelColor
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Repeater {
+                                model: [
+                                    { icon: "mdi:check-all", tip: "inbox.markAll", run: () => root.deskStatus.markRead(-1), shown: (root.deskStatus?.unread ?? 0) > 0 },
+                                    { icon: "mdi:delete-sweep-outline", tip: "inbox.clear", run: () => root.deskStatus.clearInbox(), shown: true }
+                                ]
+                                delegate: MouseArea {
+                                    required property var modelData
+                                    visible: modelData.shown
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.small * root.labelGrow
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.small * root.labelGrow
+                                    cursorShape: Qt.PointingHandCursor
+                                    hoverEnabled: true
+                                    onClicked: modelData.run()
+                                    PlasmaCore.ToolTipArea {
+                                        anchors.fill: parent
+                                        mainText: root.tr(modelData.tip)
+                                    }
+                                    DynamicIcon {
+                                        anchors.fill: parent
+                                        name: modelData.icon
+                                        color: root.labelColor
+                                        opacity: parent.containsMouse ? 1 : 0.6
+                                    }
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: tileGrid.inboxRows
+                            delegate: MouseArea {
+                                id: inboxRow
+                                required property var modelData
+                                required property int index
+                                width: parent.width
+                                height: tileGrid.batteryRowHeight
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+                                onClicked: {
+                                    root.deskStatus.markRead(index)
+                                    if (modelData.image) Qt.openUrlExternally("file://" + modelData.image)
+                                }
+                                PlasmaCore.ToolTipArea {
+                                    anchors.fill: parent
+                                    mainText: modelData.title
+                                    subText: modelData.text + "\n\n" + new Date(modelData.time).toLocaleString(Qt.locale(root.lang), Locale.ShortFormat)
+                                        + (modelData.image ? "\n" + root.tr("inbox.tipImage") : "")
+                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: Kirigami.Units.smallSpacing
+                                    // unread: a dot in the highlight color
+                                    Rectangle {
+                                        Layout.preferredWidth: Kirigami.Units.smallSpacing * 1.5
+                                        Layout.preferredHeight: Kirigami.Units.smallSpacing * 1.5
+                                        radius: width / 2
+                                        color: Kirigami.Theme.highlightColor
+                                        opacity: inboxRow.modelData.read ? 0 : 1
+                                    }
+                                    Image {
+                                        visible: !!inboxRow.modelData.image && status !== Image.Error
+                                        source: inboxRow.modelData.image ? "file://" + inboxRow.modelData.image : ""
+                                        asynchronous: true
+                                        fillMode: Image.PreserveAspectCrop
+                                        sourceSize.height: height * 2
+                                        Layout.preferredHeight: tileGrid.batteryRowHeight - 2
+                                        Layout.preferredWidth: Layout.preferredHeight * 4 / 3
+                                    }
+                                    PlasmaComponents3.Label {
+                                        text: inboxRow.modelData.title
+                                        visible: !!text
+                                        font.pointSize: root.defaultPt
+                                        font.weight: inboxRow.modelData.read ? Font.Normal : Font.DemiBold
+                                        color: root.labelColor
+                                        Layout.maximumWidth: parent.width * 0.35
+                                        elide: Text.ElideRight
+                                    }
+                                    PlasmaComponents3.Label {
+                                        text: inboxRow.modelData.text
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        textFormat: Text.PlainText
+                                        font.pointSize: root.defaultPt
+                                        color: root.labelColor
+                                        opacity: inboxRow.modelData.read ? 0.7 : 1
+                                        Layout.fillWidth: true
+                                    }
+                                    PlasmaComponents3.Label {
+                                        text: TimeAgo.ago(root.lang, inboxRow.modelData.time, root.now)
+                                        font.pointSize: root.smallPt
+                                        color: root.labelColor
+                                        opacity: 0.7
+                                    }
+                                }
+                            }
+                        }
+                        MouseArea {
+                            visible: tileGrid.inboxList.length > tileGrid.inboxRowsShown
+                            width: parent.width
+                            height: tileGrid.batteryRowHeight
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: tileGrid.inboxExpanded = !tileGrid.inboxExpanded
+                            PlasmaComponents3.Label {
+                                anchors.fill: parent
+                                text: tileGrid.inboxExpanded ? root.tr("problems.less") : root.tr("problems.more", tileGrid.inboxList.length - tileGrid.inboxRows.length)
                                 font.pointSize: root.smallPt
                                 color: root.labelColor
                                 opacity: 0.8
