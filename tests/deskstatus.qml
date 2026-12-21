@@ -41,6 +41,21 @@ Item {
         check("update", upd, { type: "update_sensor_states", data: [
             { unique_id: "status", type: "sensor", state: "locked", icon: "mdi:monitor-lock" },
             { unique_id: "locked", type: "binary_sensor", state: true, icon: "mdi:monitor-lock" }] })
+        check("registration without push", reg.app_data, {})
+        check("registration with push", DS.registration({ deviceId: "id1", deviceName: "pc", notify: true }).app_data, { push_websocket_channel: true })
+        check("update registration", DS.updateRegistration({ deviceName: "pc", version: "1.9.0", notify: true }), { type: "update_registration", data: {
+            app_data: { push_websocket_channel: true }, app_version: "1.9.0", device_name: "pc", manufacturer: "DeskHome", model: "Linux PC", os_version: "" } })
+        check("push channel", DS.pushChannel("abc"), { type: "mobile_app/push_notification_channel", webhook_id: "abc", support_confirm: false })
+
+        // ---- notifications ----
+        check("notification", DS.notification({ message: " Waschmaschine fertig ", title: "Haushalt" }, "Home Assistant"), { title: "Haushalt", text: "Waschmaschine fertig" })
+        check("notification without title", DS.notification({ message: "Hallo" }, "Home Assistant"), { title: "Home Assistant", text: "Hallo" })
+        check("notification TTS", DS.notification({ message: "TTS", data: { tts_text: "Essen ist fertig" } }), { title: "Home Assistant", text: "Essen ist fertig" })
+        check("notification clear", DS.notification({ message: "clear_notification", data: { tag: "x" } }), null)
+        check("notification command", DS.notification({ message: "command_volume_level" }), null)
+        check("notification empty", DS.notification({ title: "x" }), null)
+        check("notify service", DS.notifyService("Büro PC (Straße)"), "notify.mobile_app_buro_pc_strasse")
+        check("notify service empty", DS.notifyService(""), "notify.mobile_app_…")
         check("changed keys", DS.changedKeys({ status: "active", volume: 5 }, { status: "active", volume: 4 }, ["status", "volume", "cpu"]), ["volume"])
 
         // ---- events ----

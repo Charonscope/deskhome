@@ -20,6 +20,7 @@ KCM.SimpleKCM {
     property int cfg_deskStatusInterval
     property string cfg_deskStatusSensors
     property string cfg_deskStatusRules
+    property alias cfg_deskStatusNotify: notifyBox.checked
 
     signal configurationChanged
     function tr(key, ...args) { return I18n.tr(plasmoid.configuration.language, key, ...args) }
@@ -155,6 +156,25 @@ KCM.SimpleKCM {
                     onToggled: page.setSensor(modelData.key, checked)
                 }
             }
+        }
+
+        HelpRow {
+            help: tr("desk.notifyHelp")
+            enabled: enabledBox.checked
+            CheckBox {
+                id: notifyBox
+                text: tr("desk.notify")
+            }
+        }
+
+        Label {
+            visible: enabledBox.checked && notifyBox.checked
+            text: tr("desk.notifyService", DS.notifyService(deviceName.text.trim() || page.info.device || ""))
+            textFormat: Text.PlainText
+            opacity: 0.7
+            wrapMode: Text.WrapAnywhere
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 30
         }
 
         Label {

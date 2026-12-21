@@ -89,8 +89,16 @@ export function sensorName(label) {
     return String(label || "").trim()
 }
 
+// app_data of the registration. `push_websocket_channel` tells Home Assistant that the device
+// takes notifications over the WebSocket connection (local push, no cloud): Home Assistant
+// then creates the service notify.mobile_app_<device name>. Only set when notifications are on,
+// otherwise that service would exist but always fail.
+export function appData(notify) {
+    return notify ? { push_websocket_channel: true } : {}
+}
+
 // Body for POST /api/mobile_app/registrations
-export function registration({ deviceId, deviceName, version, osVersion }) {
+export function registration({ deviceId, deviceName, version, osVersion, notify }) {
     return {
         device_id: deviceId,
         app_id: "io.github.deskhome",
@@ -102,8 +110,48 @@ export function registration({ deviceId, deviceName, version, osVersion }) {
         os_name: "Linux",
         os_version: osVersion || "",
         supports_encryption: false,
-        app_data: {}
+        app_data: appData(notify)
     }
+}
+
+// Webhook message that changes an existing registration (here: notifications on/off)
+export function updateRegistration({ deviceName, version, osVersion, notify }) {
+    return {
+        type: "update_registration",
+        data: {
+            app_data: appData(notify),
+            app_version: version || "",
+            device_name: deviceName,
+            manufacturer: "DeskHome",
+            model: "Linux PC",
+            os_version: osVersion || ""
+        }
+    }
+}
+
+// Name of the notify service Home Assistant creates for a device name, like its slugify():
+// "Büro PC" -> "notify.mobile_app_buro_pc"
+export function notifyService(deviceName) {
+    const slug = String(deviceName || "").replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")
+    return `notify.mobile_app_${slug || "…"}`
+}
+
+// WebSocket command that opens the notification channel for a registration
+export function pushChannel(webhookId) {
+    return { type: "mobile_app/push_notification_channel", webhook_id: webhookId, support_confirm: false }
+}
+
+// A message from the notification channel as { title, text }, or null if there is nothing to
+// show. The Companion apps understand some special messages (clear_notification,
+// request_location_update, command_…); they mean nothing on a PC and are left out.
+// "TTS" (speak a text on the phone) shows that text instead.
+export function notification(event, fallbackTitle) {
+    let text = String(event?.message ?? "").trim()
+    if (text === "TTS") text = String(event?.data?.tts_text ?? "").trim()
+    if (!text || /^(clear_notification|remove_channel|request_location_update|command_\w+)$/.test(text)) return null
+    const title = String(event?.title ?? "").trim()
+    return { title: title || fallbackTitle || "Home Assistant", text }
 }
 
 // Webhook message that creates (or updates the definition of) one sensor

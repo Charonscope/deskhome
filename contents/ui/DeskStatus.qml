@@ -15,6 +15,9 @@ QtObject {
     property var configuration           // plasmoid.configuration (device id, webhook and status are kept there)
     property string lang: "en"
     property string version: ""
+    property var notify                  // (title, text) => shows a desktop notification
+
+    readonly property bool notifyWanted: reporting && !!configuration?.deskStatusNotify
 
     readonly property bool reporting: !!configuration?.deskStatusEnabled
     readonly property var sensorKeys: (configuration?.deskStatusSensors || "").split(",").filter(k => DS.SENSORS.some(s => s.key === k))
@@ -32,6 +35,8 @@ QtObject {
     property var _pendingEvents: []
     property int _counter: 0
     property double _lastFull: 0
+    property bool _updatingPush: false
+    property var _closeChannel: null
 
     function tr(key, ...args) { return I18n.tr(lang, key, ...args) }
 
@@ -43,6 +48,14 @@ QtObject {
             const w = JSON.parse(configuration?.deskStatusWebhook || "{}")
             return w.url === client?.baseUrl ? (w.id || "") : ""
         } catch (e) { return "" }
+    }
+
+    // Does the registration already tell Home Assistant that we take notifications?
+    function pushRegistered() {
+        try { return !!JSON.parse(configuration?.deskStatusWebhook || "{}").push } catch (e) { return false }
+    }
+    function saveWebhook(id, push) {
+        configuration.deskStatusWebhook = JSON.stringify({ url: client.baseUrl, id, push: !!push })
     }
 
     // Short status for the settings page: { state: "ok"|"error"|"off", text, time }
@@ -100,6 +113,16 @@ QtObject {
             setInfo("off", "")
         }
     }
+    onNotifyWantedChanged: {
+        openChannel()
+        // switched off while reporting goes on: report() updates the registration;
+        // reporting switched off as well: do it here once
+        if (!notifyWanted && !reporting && webhookId() && pushRegistered()) syncPush()
+    }
+    property var _readyWatch: Connections {
+        target: desk.client
+        function onReadyChanged() { desk.openChannel() }
+    }
     onSensorKeysChanged: { _sensorsRegistered = false; _sent = {} }
     onDeviceNameChanged: { _sensorsRegistered = false; _sent = {} }
 
@@ -121,6 +144,7 @@ QtObject {
         if (!client?.token) return
         if (!webhookId()) return register()
         if (!_sensorsRegistered) return registerSensors()
+        if (pushRegistered() !== notifyWanted) syncPush()
         // only what changed; everything every 5 minutes so Home Assistant stays current
         const full = Date.now() - _lastFull > 300000
         const keys = full ? sensorKeys.filter(k => k in _values) : DS.changedKeys(_values, _sent, sensorKeys)
@@ -142,12 +166,14 @@ QtObject {
         if (_registering) return
         _registering = true
         if (!configuration.deskStatusDeviceId) configuration.deskStatusDeviceId = DS.newDeviceId()
-        const body = DS.registration({ deviceId: configuration.deskStatusDeviceId, deviceName, version })
+        const notify = notifyWanted
+        const body = DS.registration({ deviceId: configuration.deskStatusDeviceId, deviceName, version, notify })
         post(`${client.baseUrl}/api/mobile_app/registrations`, body, (ok, status, reply) => {
             _registering = false
             if (ok && reply?.webhook_id) {
-                configuration.deskStatusWebhook = JSON.stringify({ url: client.baseUrl, id: reply.webhook_id })
+                saveWebhook(reply.webhook_id, notify)
                 _sensorsRegistered = false
+                openChannel()
                 setInfo("ok", "")
                 report()
             } else {
@@ -176,11 +202,44 @@ QtObject {
         }
     }
 
+    // ---- notifications from Home Assistant -------------------------------------------------
+    // Home Assistant sends messages for notify.mobile_app_<device> over the WebSocket
+    // connection the widget already has ("local push"). The channel only lives as long as that
+    // connection, so it is opened again after every reconnect.
+
+    // Tells Home Assistant (once) that notifications are switched on or off
+    function syncPush() {
+        if (_updatingPush) return
+        _updatingPush = true
+        const notify = notifyWanted
+        const id = webhookId()
+        post(`${client.baseUrl}/api/webhook/${id}`, DS.updateRegistration({ deviceName, version, notify }), (ok, status) => {
+            _updatingPush = false
+            if (!ok) return handleWebhookError(status)
+            if (webhookId() === id) saveWebhook(id, notify)
+            openChannel()
+        })
+    }
+
+    function openChannel() {
+        if (_closeChannel) {
+            // after a lost connection the client has dropped the subscription already
+            if (client?.ready) _closeChannel()
+            _closeChannel = null
+        }
+        if (!notifyWanted || !pushRegistered() || !webhookId() || !client?.ready) return
+        _closeChannel = client.subscribeMessage(DS.pushChannel(webhookId()), event => {
+            const n = DS.notification(event, "Home Assistant")
+            if (n && desk.notify) desk.notify(n.title, n.text)
+        }) || null
+    }
+
     // 410 = the mobile app entry was deleted in Home Assistant: register again next time
     function handleWebhookError(status) {
         if (status === 410 || status === 404) {
             configuration.deskStatusWebhook = ""
             _sensorsRegistered = false
+            openChannel()
             setInfo("error", tr("desk.errGone"))
         } else {
             setInfo("error", tr("desk.errSend", status || "–"))
