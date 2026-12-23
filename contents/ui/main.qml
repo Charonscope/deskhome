@@ -294,6 +294,33 @@ PlasmoidItem {
         window.requestActivate()
     }
 
+    // failsafe: asks in its own window before a tile triggers its action;
+    // only one window at a time, a second click just raises it again
+    property var confirmWindow: null
+    // (the action is sent from here: the tile may be rebuilt while the window is open)
+    function confirmAction(name, actionText, action) {
+        if (confirmWindow) {
+            confirmWindow.raise()
+            confirmWindow.requestActivate()
+            return
+        }
+        const component = Qt.createComponent("ConfirmWindow.qml")
+        if (component.status === Component.Error) {
+            console.warn(component.errorString())
+            return
+        }
+        const window = component.createObject(root, { name, actionText })
+        confirmWindow = window
+        window.confirmed.connect(() => ha?.callService(action))
+        window.closing.connect(() => {
+            confirmWindow = null
+            window.destroy()
+        })
+        window.show()
+        window.raise()
+        window.requestActivate()
+    }
+
     function initClient(url) {
         ha = url ? ClientFactory.getClient(root, url) : null
         store.setClient(ha)

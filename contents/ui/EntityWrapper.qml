@@ -132,6 +132,12 @@ MouseArea {
         return underscoredText && underscoredText.replace(/_/g, ' ')
     }
 
+    // tiles with "Ask before triggering" show a confirmation window first
+    function triggerAction(action) {
+        if (model.confirm) root.confirmAction(model.name || model.entity_id, format(action.service), action)
+        else callService(action)
+    }
+
     function callService(...args) {
         pending = true
         const reset = () => pending = false
@@ -147,7 +153,7 @@ MouseArea {
                     target: control
                     function onClicked(mouse) {
                         if (mouse.button !== Qt.LeftButton) return
-                        callService(default_action)
+                        triggerAction(default_action)
                     }
                 }
             }
@@ -160,14 +166,15 @@ MouseArea {
                     target: control
                     function onDoubleClicked(mouse) {
                         if (mouse.button !== Qt.LeftButton) return
-                        callService(dclick_action)
+                        triggerAction(dclick_action)
                     }
                 }
             }
         },
         Loader {
             // thermostat tiles handle the wheel themselves (a configured scroll action would send twice)
-            active: !control.readOnly && model.active && model.kind !== "thermostat" && !!scroll_action?.service && (scroll_action.domain !== 'light' || model.brightness_pct >= 0)
+            // no scroll actions on tiles that ask first: a wheel turn cannot be confirmed
+            active: !control.readOnly && !model.confirm && model.active && model.kind !== "thermostat" && !!scroll_action?.service && (scroll_action.domain !== 'light' || model.brightness_pct >= 0)
             anchors.fill: parent
             parent: socket.background || socket
             sourceComponent: Component {
