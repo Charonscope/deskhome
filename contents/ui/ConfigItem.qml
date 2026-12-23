@@ -528,6 +528,16 @@ Kirigami.FormLayout {
         }
     }
 
+    HelpRow {
+        help: tr("help.item.confirm")
+        CheckBox {
+            text: tr("item.confirmText")
+            checked: !!item.confirm
+            enabled: !item.read_only
+            onCheckedChanged: item.confirm = checked || undefined
+        }
+    }
+
     ServiceSelector {
         Kirigami.FormData.label: tr("item.click")
         initialValue: item.default_action?.service

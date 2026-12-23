@@ -83,6 +83,8 @@ export function Entity(config = {}, data = {}, options = {}) {
     this.second_graph_color = config.second_graph_color || ''
     // no click or scroll actions (display only)
     this.read_only = !!config.read_only
+    // ask in a window before a click or double click triggers the action (failsafe)
+    this.confirm = !!config.confirm
     // value in the OK color while it is in range; label in the status color too
     this.level_ok = !!config.level_ok
     this.level_label = !!config.level_label
@@ -156,6 +158,7 @@ export function ConfigEntity(config = {}) {
     this.bg_opacity = config.bg_opacity
     this.second_graph_color = config.second_graph_color
     this.read_only = config.read_only
+    this.confirm = config.confirm
     this.level_ok = config.level_ok
     this.level_label = config.level_label
     this.blink = config.blink
